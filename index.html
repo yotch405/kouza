@@ -50,8 +50,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .li .a{text-align:right;font-weight:700}.li .b{grid-column:3;text-align:right;font-size:13px;color:var(--mute)}
 .li.neg .b{color:var(--out);font-weight:700}
 .tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-left:6px;color:var(--mute)}
-nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{border:0;border-radius:0;background:none;min-height:60px;font-size:14px;color:var(--mute)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;border-radius:0;background:none;min-height:60px;font-size:13px;line-height:1.25;padding:4px 2px;color:var(--mute)}
 nav button[aria-current=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 3px 0 var(--in)}
 .empty{text-align:center;padding:28px 12px}
 .empty ol{text-align:left;display:inline-block;margin:10px auto 16px}
@@ -74,13 +74,13 @@ textarea{min-height:110px;font-size:13px}
 </style></head><body>
 <header><h1 id="today"></h1></header>
 <main id="app"></main>
-<nav id="nav"><button data-t="home">ホーム</button><button data-t="rec">定期・カード</button><button data-t="hist">履歴</button><button data-t="set">設定</button></nav>
+<nav id="nav"><button data-t="home">ホーム</button><button data-t="rec">定期・カード</button><button data-t="hist">履歴</button><button data-t="ko">お小遣い</button><button data-t="set">設定</button></nav>
 <div class="modal" id="modal" hidden><form class="sheet" id="mf" novalidate></form></div>
 <script>
 {
 const KEY='kouza-app-v1';
 const HOL=new Set(['2026-01-01','2026-01-12','2026-02-11','2026-02-23','2026-03-20','2026-04-29','2026-05-03','2026-05-04','2026-05-05','2026-05-06','2026-07-20','2026-08-11','2026-09-21','2026-09-22','2026-09-23','2026-10-12','2026-11-03','2026-11-23','2027-01-01','2027-01-11','2027-02-11','2027-02-23','2027-03-22','2027-04-29','2027-05-03','2027-05-04','2027-05-05','2027-07-19','2027-08-11','2027-09-20','2027-09-23','2027-10-11','2027-11-03','2027-11-23']);
-const blank=()=>({accounts:[],cards:[],tx:[],rec:[],lastBackup:null,horizon:90});
+const blank=()=>({accounts:[],cards:[],tx:[],rec:[],ko:{fixed:[],items:[]},lastBackup:null,horizon:90});
 let S=load(),tab='home',chartSel='all',histAcc='all',DL=null,storeOK=true;
 function load(){try{const t=localStorage.getItem(KEY);if(t)return Object.assign(blank(),JSON.parse(t))}catch(e){storeOK=false}return blank()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));storeOK=true}catch(e){storeOK=false}render()}
@@ -193,10 +193,67 @@ function vSet(){
   h+=`<h2>その他</h2><div class="acts"><button class="del" data-a="wipe">すべてのデータを削除</button></div><p class="hint">引き落とし日は土日・祝日（2026〜2027年）・年末年始（12/31〜1/3）を避けてずらします。</p>`;
   return h}
 
+/* ---------- お小遣い ---------- */
+let koYm=ymOf(today());
+const koYmLabel=ym=>{const[y,m]=ym.split('-').map(Number);return y+'年'+m+'月'};
+const jy=n=>(n<0?'−':'')+Math.abs(Math.round(n)).toLocaleString('ja-JP')+'円';
+function koLines(ym){const out=[];
+  for(const f of S.ko.fixed){if(f.start&&ym<f.start)continue;if(f.end&&ym>f.end)continue;const ov=f.ov&&f.ov[ym];
+    out.push({kind:'fix',id:f.id,name:f.name,side:f.side,amt:ov!=null?ov:f.amt,changed:ov!=null,skip:ov===null})}
+  for(const it of S.ko.items.filter(x=>x.ym===ym).sort((p,q)=>p.date<q.date?-1:p.date>q.date?1:0))out.push({kind:'item',id:it.id,name:it.name,side:it.side,amt:it.amt,date:it.date});
+  return out}
+function koCalc(ym){const g={in:new Map(),out:new Map()};for(const l of koLines(ym)){if(l.skip)continue;const m=g[l.side];m.set(l.name,(m.get(l.name)||0)+l.amt)}
+  const tot=s=>[...g[s].values()].reduce((a,b)=>a+b,0),inT=tot('in'),outT=tot('out');return{g,inT,outT,net:inT-outT}}
+function koText(ym){const c=koCalc(ym),sec=(t,s,T)=>'▪️'+t+'合計'+jy(T)+[...c.g[s]].map(([n,v])=>'\n　　'+n+jy(v)).join('');
+  return koYmLabel(ym)+'お小遣い　'+jy(c.net)+'\n\n'+sec('入','in',c.inT)+'\n\n'+sec('出','out',c.outT)}
+function vKo(){const ym=koYm,c=koCalc(ym),L=koLines(ym);
+  let h=`<div class="row" style="margin-top:8px;flex-wrap:nowrap"><button data-kym="-1" aria-label="前の月">‹</button><div style="text-align:center;flex:1"><div class="mute">${esc(koYmLabel(ym))}のお小遣い</div><div class="big num">${esc(yen(c.net))}</div><div class="mute num">入 ${esc(yen(c.inT))} − 出 ${esc(yen(c.outT))}</div></div><button data-kym="1" aria-label="次の月">›</button></div>`;
+  h+=`<div class="quick" style="grid-template-columns:1fr 1fr"><button class="pri" data-a="koIn">＋ 立て替え（入）</button><button class="pri" style="background:var(--out);border-color:var(--out)" data-a="koOut">＋ 私が払う分（出）</button></div>`;
+  const sec=(s,title,note)=>{const ls=L.filter(l=>l.side===s);return`<h2>${title}</h2><p class="mute" style="margin-top:-4px">${note}</p><div class="card">${ls.length?`<ul class="list">${ls.map(l=>`<li class="li" ${l.kind==='fix'?`data-kocc="${esc(l.id)}"`:`data-kitem="${esc(l.id)}"`}${l.skip?' style="opacity:.5"':''}><span class="d num">${l.kind==='fix'?'毎月':esc(md(l.date))}</span><span class="l">${esc(l.name)}${l.kind==='fix'?'<span class="tag">固定</span>':''}${l.changed?'<span class="tag">この月のみ変更</span>':''}${l.skip?'<span class="tag">この月なし</span>':''}</span><span class="a num ${s}">${esc(yen(l.amt))}</span></li>`).join('')}</ul>`:'<div class="mute">まだありません</div>'}</div>`};
+  h+=sec('in','入','お小遣いと、私のカードで払ったが家計から出すもの');
+  h+=sec('out','出','家計カードで払ったが私が払うもの');
+  h+=`<p class="mute">行をタップすると修正できます。同じ項目名は申請テキストで合計して1行になります。</p>`;
+  h+=`<h2>申請テキスト</h2><div class="card"><pre style="white-space:pre-wrap;margin:0;font:inherit;font-size:15px">${esc(koText(ym))}</pre></div><div class="acts"><button class="pri" data-a="koCopy">コピー</button><button data-a="koShare">共有（LINEなど）</button></div>`;
+  h+=`<h2>毎月の固定項目</h2><p class="mute" style="margin-top:-4px">お小遣いや分割払いなど毎月あるもの。月ごとに金額が違うとき（通信費など）は、上の一覧の行をタップしてその月だけ変更します。</p><div class="card">`;
+  h+=S.ko.fixed.length?`<ul class="list">${S.ko.fixed.map(f=>`<li class="li" data-kfix="${esc(f.id)}"><span class="d">${f.side==='in'?'入':'出'}</span><span class="l">${esc(f.name)}<small>${f.start?esc(koYmLabel(f.start))+'から':''}${f.end?esc(koYmLabel(f.end))+'まで':''}</small></span><span class="a num ${f.side}">${esc(yen(f.amt))}</span></li>`).join('')}</ul>`:'<div class="mute">まだありません</div>';
+  h+=`</div><div class="acts" style="margin-top:8px"><button class="pri" data-a="koFix">＋ 固定項目を追加</button>${S.ko.fixed.length?'':'<button data-a="koSeed">例を入れる（お小遣い・端末代・通信費）</button>'}</div>`;
+  return h}
+function fKo(it,side,pre){it=it||{};pre=pre||{};const s=it.id?it.side:(side||'in');delFn=it.id?()=>{S.ko.items=S.ko.items.filter(x=>x.id!==it.id)}:null;
+  const names=[...new Set(S.ko.items.slice().sort((p,q)=>p.date<q.date?1:-1).map(x=>x.name))].slice(0,8);
+  const sub=d=>{const v=num(d.amt);if(!d.name.trim())return'項目を入れてください';if(isNaN(v)||v<=0)return'金額を正しく入れてください';if(!d.ym)return'申請する月を入れてください';
+    const o={id:it.id||uid(),name:d.name.trim(),side:d.side||'in',amt:v,date:d.date||today(),ym:d.ym};if(it.id)Object.assign(it,o);else S.ko.items.push(o)};
+  open(`<h3>${it.id?'記録を編集':'立て替えなどを記録'}</h3>${seg('side',s,[['in','入：家計から出す'],['out','出：私が払う']])}
+  <label for="k1">項目</label><input id="k1" name="name" value="${esc(it.name||pre.name||'')}" placeholder="例：ヨーカドー、病院">
+  ${names.length?`<div class="chips">${names.map(n=>`<button type="button" class="chip" data-kn="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}
+  <label for="k2">金額（円）</label><input id="k2" name="amt" inputmode="numeric" value="${it.id?it.amt:''}" placeholder="3500">
+  <label for="k3">日付</label><input id="k3" type="date" name="date" value="${esc(it.date||pre.date||today())}">
+  <label for="k4">どの月のお小遣いで申請するか</label><input id="k4" type="month" name="ym" value="${esc(it.ym||pre.ym||koYm)}">
+  <div class="acts">${it.id?'<button type="button" class="del" data-f="del">削除</button>':'<button type="button" id="kcont">保存して続けて入力</button>'}<span class="sp"></span><button type="button" data-f="cancel">キャンセル</button><button class="pri">保存</button></div>`,sub);
+  F.querySelectorAll('[data-kn]').forEach(b=>b.onclick=()=>{F.elements.name.value=b.dataset.kn;F.elements.amt.focus()});
+  const kc=$('#kcont');if(kc)kc.onclick=()=>{const d=Object.fromEntries(new FormData(F)),err=sub(d);if(err){toast(err);return}close();save();toast('追加しました');fKo(null,d.side,{name:d.name.trim(),date:d.date,ym:d.ym})}}
+function fKoFix(f){f=f||{};delFn=f.id?()=>{S.ko.fixed=S.ko.fixed.filter(x=>x.id!==f.id)}:null;
+  open(`<h3>${f.id?'固定項目を編集':'固定項目を追加'}</h3>${seg('side',f.side||'in',[['in','入：家計から出す'],['out','出：私が払う']])}
+  <label for="k1">項目</label><input id="k1" name="name" value="${esc(f.name||'')}" placeholder="例：お小遣い、スマホ端末代分割">
+  <label for="k2">毎月の金額（円）</label><input id="k2" name="amt" inputmode="numeric" value="${f.amt!=null?f.amt:''}">
+  <label for="k3">開始月（空欄なら最初から）</label><input id="k3" type="month" name="start" value="${esc(f.start||'')}">
+  <label for="k4">終了月（分割払いの最終月など。なければ空欄）</label><input id="k4" type="month" name="end" value="${esc(f.end||'')}">${acts(!!f.id)}`,
+  d=>{const v=num(d.amt);if(!d.name.trim())return'項目を入れてください';if(isNaN(v)||v<0)return'金額を正しく入れてください';if(d.start&&d.end&&d.end<d.start)return'終了月が開始月より前です';
+    const o={id:f.id||uid(),name:d.name.trim(),side:d.side||'in',amt:v,start:d.start||'',end:d.end||'',ov:f.ov||{}};if(f.id)Object.assign(f,o);else S.ko.fixed.push(o)})}
+function fKoOcc(f,ym){const ov=f.ov&&f.ov[ym],cur=ov!=null?ov:f.amt;delFn=()=>{f.ov=f.ov||{};f.ov[ym]=null};
+  open(`<h3>${esc(f.name)}（${esc(koYmLabel(ym))}）</h3><p class="mute">この月だけ金額を変えられます。毎月の金額は変わりません。</p>
+  <label for="k1">この月の金額（円）</label><input id="k1" name="amt" inputmode="numeric" value="${cur}">
+  <div class="acts"><button type="button" data-f="x">この月はなし</button>${ov!==undefined?'<button type="button" id="krv">元に戻す</button>':''}<button type="button" id="ked">固定項目を編集</button><span class="sp"></span><button class="pri">保存</button></div>`,
+  d=>{const v=num(d.amt);if(isNaN(v)||v<0)return'金額を正しく入れてください';f.ov=f.ov||{};f.ov[ym]=v});
+  const rv=$('#krv');if(rv)rv.onclick=()=>{delete f.ov[ym];close();save()};$('#ked').onclick=()=>{close();fKoFix(f)}}
+function koSeed(){S.ko.fixed.push({id:uid(),name:'お小遣い',side:'in',amt:50000,start:'',end:'',ov:{}},{id:uid(),name:'スマホ端末代分割',side:'in',amt:3866,start:'',end:'',ov:{}},{id:uid(),name:'スマホ代（通信費）',side:'out',amt:3281,start:'',end:'',ov:{}});save();toast('例を入れました。タップして修正できます')}
+async function koCopy(){const t=koText(koYm);try{await navigator.clipboard.writeText(t);toast('コピーしました。LINEなどに貼り付けてください')}
+  catch(e){open(`<h3>申請テキスト</h3><p class="mute">下の文字を長押しして全選択し、コピーしてください。</p><textarea readonly style="font-size:15px;min-height:240px">${esc(t)}</textarea><div class="acts"><span class="sp"></span><button type="button" data-f="cancel">閉じる</button></div>`,()=>'')}}
+async function koShare(){const t=koText(koYm);if(navigator.share){try{await navigator.share({text:t})}catch(e){}}else koCopy()}
+
 function render(){
   $('#today').textContent='口座・引き落とし管理　'+md(today());
   for(const b of document.querySelectorAll('#nav button'))b.setAttribute('aria-current',b.dataset.t===tab);
-  const v={home:vHome,rec:vRec,hist:vHist,set:vSet}[tab];$('#app').innerHTML=v();
+  const v={home:vHome,rec:vRec,hist:vHist,ko:vKo,set:vSet}[tab];$('#app').innerHTML=v();
   ro.disconnect();const c=$('#chart');if(c)ro.observe(c)}
 
 /* ---------- forms ---------- */
@@ -317,11 +374,15 @@ function sample(){const t=today(),a={id:uid(),name:'メイン口座',base:addDay
 
 /* ---------- events ---------- */
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;render();scrollTo(0,0)}});
-$('#app').addEventListener('click',e=>{const b=e.target.closest('[data-a],[data-chart],[data-hist],[data-hz],[data-edit],[data-ev]');if(!b)return;const D=b.dataset;
+$('#app').addEventListener('click',e=>{const b=e.target.closest('[data-a],[data-chart],[data-hist],[data-hz],[data-edit],[data-ev],[data-kym],[data-kocc],[data-kitem],[data-kfix]');if(!b)return;const D=b.dataset;
+  if(D.kym){let[y,m]=koYm.split('-').map(Number);m+=+D.kym;if(m<1){m=12;y--}if(m>12){m=1;y++}koYm=y+'-'+pad(m);render();return}
+  if(D.kocc){const f=S.ko.fixed.find(x=>x.id===D.kocc);if(f)fKoOcc(f,koYm);return}
+  if(D.kitem){const it=S.ko.items.find(x=>x.id===D.kitem);if(it)fKo(it);return}
+  if(D.kfix){const f=S.ko.fixed.find(x=>x.id===D.kfix);if(f)fKoFix(f);return}
   if(D.chart){chartSel=D.chart;render();return}if(D.hist){histAcc=D.hist;render();return}if(D.hz){S.horizon=+D.hz;save();return}
   if(D.edit){const L={acc:[S.accounts,fAcc],tx:[S.tx,x=>fTx(x)],rec:[S.rec,fRec],card:[S.cards,fCard]}[D.edit];const o=L[0].find(x=>x.id===D.id);if(o)L[1](o);return}
   if(D.ev){if(D.ev==='rec'){const r=S.rec.find(x=>x.id===D.id);if(r)fOcc(r,D.ym)}else{const t=S.tx.find(x=>x.id===D.id);if(t)fTx(t)}return}
-  ({addAcc:()=>fAcc(),addIn:()=>fTx(null,'in'),addOut:()=>fTx(null,'out'),addBill:()=>fBill(),addXfer:()=>fXfer(),addRec:()=>fRec(),addCard:()=>fCard(),sample,
+  ({addAcc:()=>fAcc(),addIn:()=>fTx(null,'in'),addOut:()=>fTx(null,'out'),addBill:()=>fBill(),addXfer:()=>fXfer(),addRec:()=>fRec(),addCard:()=>fCard(),sample,koIn:()=>fKo(null,'in'),koOut:()=>fKo(null,'out'),koFix:()=>fKoFix(),koSeed,koCopy,koShare,
     goBackup:()=>{tab='set';render();$('#bk').scrollIntoView()},exportFile,exportCopy,import:importDlg,
     wipe:()=>ask('すべてのデータを削除しますか？（元に戻せません）',()=>{S=blank();tab='home'})}[D.a]||(()=>{}))()});
 
