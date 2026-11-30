@@ -37,7 +37,7 @@ h2{font-size:20px;margin:28px 0 10px;line-height:1.2}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 .chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:6px 12px;font:inherit;font-size:14px;min-height:36px;cursor:pointer}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:14px 0}.quick button{padding:8px 4px;font-size:15px}
 button,.btn{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;cursor:pointer}
 button.pri{background:var(--in);color:#fff;border-color:var(--in);font-weight:700}
 button.del{color:var(--out)}
@@ -102,6 +102,9 @@ const ymOf=s=>s.slice(0,7);
 const nextYm=ym=>{let[y,m]=ym.split('-').map(Number);m++;if(m>12){m=1;y++}return y+'-'+pad(m)};
 const monthDay=(ym,day)=>{const[y,m]=ym.split('-').map(Number);return ym+'-'+pad(Math.min(day,new Date(y,m,0).getDate()))};
 const acc=id=>S.accounts.find(a=>a.id===id);
+const aName=id=>(acc(id)||{}).name||'他口座';
+function txLabel(t){if(t.grp){const p=S.tx.find(x=>x.grp===t.grp&&x.id!==t.id),w=(t.amt<0?'→ ':'← ')+(p?aName(p.acc):'他口座');return t.memo?t.memo+'（'+w+'）':'振替 '+w}
+  const c=t.card&&card(t.card);return t.memo||(t.card?(c?c.name:'カード')+' 引き落とし':(t.amt>=0?'入金':'出金'))}
 const card=id=>S.cards.find(c=>c.id===id);
 const SHIFT={next:'土日祝なら翌営業日',prev:'土日祝なら前営業日',none:'ずらさない'};
 const num=v=>{const n=Number(String(v||'').replace(/[,，¥円\s]/g,''));return isFinite(n)?n:NaN};
@@ -110,13 +113,12 @@ const toast=m=>{const t=document.createElement('div');t.className='toast';t.text
 function events(aid,until){
   const a=acc(aid);if(!a)return[];const out=[];
   for(const t of S.tx)if(t.acc===aid&&t.date>a.base&&t.date<=until){
-    const c=t.card&&card(t.card);
-    out.push({date:t.date,amt:t.amt,label:t.memo||(t.card?(c?c.name:'カード')+' 引き落とし':(t.amt>=0?'入金':'出金')),kind:t.card?'card':'tx',id:t.id,acc:aid});}
-  for(const r of S.rec){if(r.acc!==aid)continue;
+    out.push({date:t.date,amt:t.amt,label:txLabel(t),kind:t.card?'card':t.grp?'xfer':'tx',id:t.id,acc:aid});}
+  for(const r of S.rec){const side=r.acc===aid?(r.to?-1:1):(r.to===aid?1:0);if(!side)continue;
     let ym=r.start>ymOf(a.base)?r.start:ymOf(a.base),g=0;const end=ymOf(addDays(until,10));
     while(ym<=end&&g++<500){if(r.end&&ym>r.end)break;
       const d=shift(monthDay(ym,r.day),r.shift),ov=r.ov&&r.ov[ym];
-      if(d>a.base&&d<=until&&ov!==null)out.push({date:d,amt:ov!==undefined?ov:r.amt,label:r.name,kind:'rec',id:r.id,ym,acc:aid,changed:ov!==undefined});
+      if(d>a.base&&d<=until&&ov!==null)out.push({date:d,amt:(r.to?side:1)*(ov!==undefined?ov:r.amt),label:r.to?r.name+(side<0?' → ':' ← ')+aName(side<0?r.to:r.acc):r.name,kind:'rec',id:r.id,ym,acc:aid,changed:ov!==undefined});
       ym=nextYm(ym)}}
   return out.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:y.amt-x.amt)}
 
@@ -160,26 +162,26 @@ function vHome(){
   if(!storeOK)h+=`<div class="banner"><b>この画面ではデータを保存できません。</b>閉じると消えるため、こまめにバックアップしてください。</div>`;
   for(const x of st)if(x.breach)h+=`<div class="banner"><b>残高不足の見込み：</b>${esc(x.a.name)} は ${esc(md(x.breach.date))} に ${esc(yen(x.breach.bal))} になり、警告ライン（${esc(yen(x.line))}）を下回ります。</div>`;
   if(needBackup())h+=`<div class="banner">${S.lastBackup?'前回のバックアップから2週間以上たっています。':'まだバックアップがありません。'} <button data-a="goBackup" style="min-height:36px;margin-left:4px">バックアップへ</button></div>`;
-  h+=`<div class="quick"><button class="pri" data-a="addIn">＋ 入金</button><button class="pri" data-a="addOut" style="background:var(--out);border-color:var(--out)">− 出金</button><button data-a="addBill">カード請求</button></div>`;
+  h+=`<div class="quick"><button class="pri" data-a="addIn">＋ 入金</button><button class="pri" data-a="addOut" style="background:var(--out);border-color:var(--out)">− 出金</button><button class="pri" data-a="addXfer" style="background:var(--ink);border-color:var(--ink);color:var(--bg)">⇄ 振替</button><button data-a="addBill">カード請求</button></div>`;
   h+=`<div class="card">${st.map(x=>`<div class="acc"><div class="n">${esc(x.a.name)}</div><div class="v num">${esc(yen(x.cur))}</div><div class="s">${S.horizon}日以内の最低残高</div><div class="s r num ${x.breach?'out':''}">${esc(yen(x.min))}（${esc(md(x.minDate))}）</div></div>`).join('')}</div>`;
   h+=`<h2>残高の予測</h2><div class="chips"><button class="chip" data-chart="all" aria-pressed="${chartSel==='all'}">全口座</button>${S.accounts.map(a=>`<button class="chip" data-chart="${esc(a.id)}" aria-pressed="${chartSel===a.id}">${esc(a.name)}</button>`).join('')}</div><div class="card"><div class="fig"><svg id="chart" role="img" aria-label="残高予測グラフ"></svg></div></div>`;
   const fut=st.flatMap(x=>x.fut.map(e=>({...e,aname:x.a.name,neg:e.bal<x.line}))).sort((p,q)=>p.date<q.date?-1:p.date>q.date?1:0);
   h+=`<h2>これからの入出金</h2><div class="card">${fut.length?`<ul class="list">${fut.map(liEv).join('')}</ul>`:'<div class="mute">予定はまだありません</div>'}</div><p class="mute">予定の行をタップすると、その回だけ金額を変えたり、スキップしたりできます。</p>`;
   return h}
-function liEv(e){return`<li class="li ${e.neg?'neg':''}" data-ev="${esc(e.kind)}" data-id="${esc(e.id)}" data-ym="${esc(e.ym||'')}"><span class="d num">${esc(md(e.date))}</span><span class="l">${esc(e.label)}${e.kind==='rec'?'<span class="tag">定期</span>':e.kind==='card'?'<span class="tag">カード</span>':''}${e.changed?'<span class="tag">今回のみ変更</span>':''}<small>${esc(e.aname||'')}</small></span><span class="a num ${e.amt>=0?'in':'out'}">${esc(sgn(e.amt))}</span><span class="b num">残 ${esc(yen(e.bal))}</span></li>`}
+function liEv(e){return`<li class="li ${e.neg?'neg':''}" data-ev="${esc(e.kind)}" data-id="${esc(e.id)}" data-ym="${esc(e.ym||'')}"><span class="d num">${esc(md(e.date))}</span><span class="l">${esc(e.label)}${e.kind==='rec'?'<span class="tag">定期</span>':e.kind==='card'?'<span class="tag">カード</span>':e.kind==='xfer'?'<span class="tag">振替</span>':''}${e.changed?'<span class="tag">今回のみ変更</span>':''}<small>${esc(e.aname||'')}</small></span><span class="a num ${e.amt>=0?'in':'out'}">${esc(sgn(e.amt))}</span><span class="b num">残 ${esc(yen(e.bal))}</span></li>`}
 
 function vRec(){
-  let h=`<h2>毎月の定期入出金</h2><p class="mute">給料・家賃・公共料金など、毎月ほぼ決まった日にあるもの。日付が過ぎた回は自動で残高に反映します。</p><div class="card">`;
-  h+=S.rec.length?`<ul class="list">${S.rec.map(r=>`<li class="li" data-edit="rec" data-id="${esc(r.id)}"><span class="d">毎月${r.day>=31?'末日':r.day+'日'}</span><span class="l">${esc(r.name)}<small>${esc((acc(r.acc)||{}).name||'口座なし')}・${esc(SHIFT[r.shift])}</small></span><span class="a num ${r.amt>=0?'in':'out'}">${esc(sgn(r.amt))}</span></li>`).join('')}</ul>`:'<div class="mute">まだありません</div>';
+  let h=`<h2>毎月の定期入出金</h2><p class="mute">給料・家賃・公共料金・口座間の定期振替など、毎月ほぼ決まった日にあるもの。日付が過ぎた回は自動で残高に反映します。</p><div class="card">`;
+  h+=S.rec.length?`<ul class="list">${S.rec.map(r=>`<li class="li" data-edit="rec" data-id="${esc(r.id)}"><span class="d">毎月${r.day>=31?'末日':r.day+'日'}</span><span class="l">${esc(r.name)}${r.to?'<span class="tag">振替</span>':''}<small>${esc(r.to?aName(r.acc)+' → '+aName(r.to):aName(r.acc))}・${esc(SHIFT[r.shift])}</small></span>${r.to?`<span class="a num">${esc(yen(r.amt))}</span>`:`<span class="a num ${r.amt>=0?'in':'out'}">${esc(sgn(r.amt))}</span>`}</li>`).join('')}</ul>`:'<div class="mute">まだありません</div>';
   h+=`</div><button class="pri" data-a="addRec" ${S.accounts.length?'':'disabled'}>＋ 定期を追加</button>`;
   h+=`<h2>クレジットカード</h2><p class="mute">請求額が決まったら、ホームの「カード請求」で金額を入れると、引き落とし日に自動で予定が入ります。</p><div class="card">`;
   h+=S.cards.length?`<ul class="list">${S.cards.map(c=>`<li class="li" data-edit="card" data-id="${esc(c.id)}"><span class="d">毎月${c.day>=31?'末日':c.day+'日'}</span><span class="l">${esc(c.name)}<small>${esc((acc(c.acc)||{}).name||'口座なし')}から引き落とし</small></span><span class="a"></span></li>`).join('')}</ul>`:'<div class="mute">まだありません</div>';
   return h+`</div><button class="pri" data-a="addCard" ${S.accounts.length?'':'disabled'}>＋ カードを追加</button>`}
 
 function vHist(){
-  const t=today(),list=S.tx.filter(x=>histAcc==='all'||x.acc===histAcc).slice().sort((p,q)=>p.date<q.date?1:p.date>q.date?-1:0);
+  const t=today(),list=S.tx.filter(x=>histAcc==='all'?!(x.grp&&x.amt>0):x.acc===histAcc).slice().sort((p,q)=>p.date<q.date?1:p.date>q.date?-1:0);
   let h=`<h2>入出金の履歴</h2><div class="chips"><button class="chip" data-hist="all" aria-pressed="${histAcc==='all'}">すべて</button>${S.accounts.map(a=>`<button class="chip" data-hist="${esc(a.id)}" aria-pressed="${histAcc===a.id}">${esc(a.name)}</button>`).join('')}</div><div class="card">`;
-  h+=list.length?`<ul class="list">${list.map(x=>{const c=x.card&&card(x.card);return`<li class="li" data-edit="tx" data-id="${esc(x.id)}"><span class="d num">${esc(md(x.date))}</span><span class="l">${esc(x.memo||(x.card?(c?c.name:'カード')+' 引き落とし':(x.amt>=0?'入金':'出金')))}${x.date>t?'<span class="tag">予定</span>':''}${x.card?'<span class="tag">カード</span>':''}<small>${esc((acc(x.acc)||{}).name||'')}</small></span><span class="a num ${x.amt>=0?'in':'out'}">${esc(sgn(x.amt))}</span></li>`}).join('')}</ul>`:'<div class="mute">記録はまだありません</div>';
+  h+=list.length?`<ul class="list">${list.map(x=>{const all=histAcc==='all'&&x.grp,p=all&&S.tx.find(y=>y.grp===x.grp&&y.id!==x.id);return`<li class="li" data-edit="tx" data-id="${esc(x.id)}"><span class="d num">${esc(md(x.date))}</span><span class="l">${esc(all?aName(x.acc)+' → '+(p?aName(p.acc):'他口座'):txLabel(x))}${x.date>t?'<span class="tag">予定</span>':''}${x.card?'<span class="tag">カード</span>':''}${x.grp?'<span class="tag">振替</span>':''}<small>${esc(all?(x.memo||'')+(x.fee?'（手数料 '+yen(x.fee)+'込み）':''):aName(x.acc))}</small></span>${all?`<span class="a num">${esc(yen(-x.amt))}</span>`:`<span class="a num ${x.amt>=0?'in':'out'}">${esc(sgn(x.amt))}</span>`}</li>`}).join('')}</ul>`:'<div class="mute">記録はまだありません</div>';
   return h+`</div><p class="mute">定期の入出金はここには出ません（「定期・カード」で管理）。</p>`}
 
 function vSet(){
@@ -207,12 +209,12 @@ F.addEventListener('submit',e=>{e.preventDefault();if(!onSubmit)return;const fd=
 const accOpts=sel=>S.accounts.map(a=>`<option value="${esc(a.id)}" ${a.id===sel?'selected':''}>${esc(a.name)}</option>`).join('');
 const shOpts=sel=>Object.entries(SHIFT).map(([k,v])=>`<option value="${k}" ${k===sel?'selected':''}>${v}</option>`).join('');
 const acts=(del)=>`<div class="acts">${del?'<button type="button" class="del" data-f="del">削除</button>':''}<span class="sp"></span><button type="button" data-f="cancel">キャンセル</button><button class="pri">保存</button></div>`;
-const seg=(name,val)=>`<div class="seg"><input type="radio" id="s-in" name="${name}" value="in" ${val!=='out'?'checked':''}><label for="s-in">入金</label><input type="radio" id="s-out" name="${name}" value="out" ${val==='out'?'checked':''}><label for="s-out">出金</label></div>`;
+const seg=(name,val,opts=[['in','入金'],['out','出金']])=>`<div class="seg" style="grid-template-columns:repeat(${opts.length},minmax(0,1fr))">${opts.map(([v,l])=>`<input type="radio" id="s-${v}" name="${name}" value="${v}" ${val===v?'checked':''}><label for="s-${v}">${l}</label>`).join('')}</div>`;
 let delFn=null;
 F.addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;if(b.dataset.f==='cancel')close();if(b.dataset.f==='del'&&delFn)ask('削除しますか？',()=>{delFn();save()});if(b.dataset.f==='x'&&delFn){delFn();close();save()}});
 function ask(msg,ok){open(`<h3>${esc(msg)}</h3><div class="acts"><span class="sp"></span><button type="button" data-f="cancel">やめる</button><button class="pri" style="background:var(--out);border-color:var(--out)">はい</button></div>`,()=>{ok();return''})}
 
-function fAcc(a){a=a||{};delFn=a.id?()=>{S.accounts=S.accounts.filter(x=>x.id!==a.id);S.tx=S.tx.filter(x=>x.acc!==a.id);S.rec=S.rec.filter(x=>x.acc!==a.id);S.cards=S.cards.filter(x=>x.acc!==a.id)}:null;
+function fAcc(a){a=a||{};delFn=a.id?()=>{S.accounts=S.accounts.filter(x=>x.id!==a.id);const gs=new Set(S.tx.filter(x=>x.acc===a.id&&x.grp).map(x=>x.grp));S.tx=S.tx.filter(x=>x.acc!==a.id&&!(x.grp&&gs.has(x.grp)));S.rec=S.rec.filter(x=>x.acc!==a.id&&x.to!==a.id);S.cards=S.cards.filter(x=>x.acc!==a.id)}:null;
   open(`<h3>${a.id?'口座を編集':'口座を追加'}</h3><label for="f1">口座の名前</label><input id="f1" name="name" value="${esc(a.name||'')}" placeholder="例：三井住友 普通" required>
   <label for="f2">基準日</label><input id="f2" type="date" name="base" value="${esc(a.base||today())}"><p class="hint">この日の終わり時点の残高を下に入れます。通帳やアプリで確認した日にすると確実です。</p>
   <label for="f3">基準日の残高（円）</label><input id="f3" name="init" inputmode="numeric" value="${a.init!=null?a.init:''}" placeholder="300000">
@@ -223,6 +225,7 @@ function fAcc(a){a=a||{};delFn=a.id?()=>{S.accounts=S.accounts.filter(x=>x.id!==
 
 function fTx(t,type){t=t||{};const isOut=t.id?t.amt<0:type==='out';delFn=t.id?()=>{S.tx=S.tx.filter(x=>x.id!==t.id)}:null;
   if(t.card)return fBill(t);
+  if(t.grp)return fXfer(t);
   open(`<h3>${t.id?'記録を編集':isOut?'出金を記録':'入金を記録'}</h3>${seg('kind',isOut?'out':'in')}
   <label for="f1">口座</label><select id="f1" name="acc">${accOpts(t.acc)}</select>
   <label for="f2">日付</label><input id="f2" type="date" name="date" value="${esc(t.date||today())}"><p class="hint">未来の日付にすると「予定」として予測に入ります。</p>
@@ -244,17 +247,35 @@ function fBill(t){t=t||{};if(!S.cards.length){toast('先に「定期・カード
     const o={id:t.id||uid(),acc:c.acc,card:c.id,bym:d.ym,date,amt:-v,memo:''};if(t.id)Object.assign(t,o);else S.tx.push(o)});
   const upd=()=>{const c=card(F.elements.card.value),y=F.elements.ym.value;if(c&&y)$('#bd').textContent=`${md(billDate(c,y))} に ${(acc(c.acc)||{}).name||''} から引き落とし`};F.elements.card.onchange=upd;F.elements.ym.oninput=upd;upd()}
 
-function fRec(r){r=r||{};const isOut=r.id?r.amt<0:false;delFn=r.id?()=>{S.rec=S.rec.filter(x=>x.id!==r.id)}:null;
-  open(`<h3>${r.id?'定期を編集':'定期を追加'}</h3>${seg('kind',isOut?'out':'in')}
-  <label for="f1">名前</label><input id="f1" name="name" value="${esc(r.name||'')}" placeholder="例：給料、家賃">
-  <label for="f2">口座</label><select id="f2" name="acc">${accOpts(r.acc)}</select>
+function fRec(r){r=r||{};const kind=r.to?'xfer':(r.id&&r.amt<0?'out':'in');delFn=r.id?()=>{S.rec=S.rec.filter(x=>x.id!==r.id)}:null;
+  open(`<h3>${r.id?'定期を編集':'定期を追加'}</h3>${seg('kind',kind,[['in','入金'],['out','出金'],['xfer','振替']])}
+  <label for="f1">名前</label><input id="f1" name="name" value="${esc(r.name||'')}" placeholder="例：給料、家賃、カード用に移す">
+  <label for="f2">口座（振替のときは振替元）</label><select id="f2" name="acc">${accOpts(r.acc)}</select>
+  <div id="toW"><label for="f2b">振替先</label><select id="f2b" name="to">${accOpts(r.to||(S.accounts[1]||{}).id)}</select></div>
   <label for="f3">金額（円）</label><input id="f3" name="amt" inputmode="numeric" value="${r.id?Math.abs(r.amt):''}">
   <label for="f4">毎月の日（31 = 末日）</label><input id="f4" name="day" type="number" min="1" max="31" inputmode="numeric" value="${r.day||25}">
   <label for="f5">休日の扱い</label><select id="f5" name="shift">${shOpts(r.shift||'prev')}</select><p class="hint">給料は「前営業日」、引き落としは「翌営業日」が一般的です。</p>
   <label for="f6">開始月</label><input id="f6" type="month" name="start" value="${esc(r.start||ymOf(today()))}">
   <label for="f7">終了月（なければ空欄）</label><input id="f7" type="month" name="end" value="${esc(r.end||'')}">${acts(!!r.id)}`,
-  d=>{const v=num(d.amt),day=Math.round(num(d.day));if(!d.name.trim())return'名前を入れてください';if(isNaN(v)||v<=0)return'金額を正しく入れてください';if(!(day>=1&&day<=31))return'日は1〜31で入れてください';if(!d.start)return'開始月を入れてください';
-    const o={id:r.id||uid(),name:d.name.trim(),acc:d.acc,amt:d.kind==='out'?-v:v,day,shift:d.shift,start:d.start,end:d.end||'',ov:r.ov||{}};if(r.id)Object.assign(r,o);else S.rec.push(o)})}
+  d=>{const v=num(d.amt),day=Math.round(num(d.day));if(!d.name.trim())return'名前を入れてください';if(isNaN(v)||v<=0)return'金額を正しく入れてください';if(!(day>=1&&day<=31))return'日は1〜31で入れてください';if(!d.start)return'開始月を入れてください';const x=d.kind==='xfer';if(x&&d.to===d.acc)return'振替元と振替先を別の口座にしてください';
+    const o={id:r.id||uid(),name:d.name.trim(),acc:d.acc,to:x?d.to:'',amt:d.kind==='out'?-v:v,day,shift:d.shift,start:d.start,end:d.end||'',ov:r.ov||{}};if(r.id)Object.assign(r,o);else S.rec.push(o)});
+  const tg=()=>{const k=F.querySelector('input[name=kind]:checked');$('#toW').hidden=!k||k.value!=='xfer'};F.querySelectorAll('input[name=kind]').forEach(i=>i.onchange=tg);tg()}
+
+function fXfer(t){if(S.accounts.length<2){toast('振替には口座が2つ以上必要です（設定から追加）');return}
+  const gid=t&&t.grp;let from=S.accounts[0].id,to=S.accounts[1].id,v='',fee=0,date=today(),memo='';
+  if(gid){const g=S.tx.filter(x=>x.grp===gid),o=g.find(x=>x.amt<0),i=g.find(x=>x.amt>0);if(o)from=o.acc;if(i)to=i.acc;fee=(o&&o.fee)||0;v=i?i.amt:(o?-o.amt-fee:'');date=t.date;memo=t.memo||''}
+  delFn=gid?()=>{S.tx=S.tx.filter(x=>x.grp!==gid)}:null;
+  open(`<h3>${gid?'振替を編集':'口座間の振替'}</h3>
+  <label for="f1">振替元（お金が出る口座）</label><select id="f1" name="from">${accOpts(from)}</select>
+  <label for="f2">振替先（お金が入る口座）</label><select id="f2" name="to">${accOpts(to)}</select>
+  <label for="f3">日付</label><input id="f3" type="date" name="date" value="${esc(date)}"><p class="hint">未来の日付にすると予定として予測に入ります。</p>
+  <label for="f4">金額（円）</label><input id="f4" name="amt" inputmode="numeric" value="${esc(v)}" placeholder="50000">
+  <label for="f5">振込手数料（円・振替元から引かれる）</label><input id="f5" name="fee" inputmode="numeric" value="${fee}">
+  <label for="f6">メモ</label><input id="f6" name="memo" value="${esc(memo)}" placeholder="例：カード引き落とし用">${acts(!!gid)}`,
+  d=>{const v=num(d.amt),fee=num(d.fee)||0;if(d.from===d.to)return'振替元と振替先を別の口座にしてください';if(isNaN(v)||v<=0)return'金額を正しく入れてください';if(fee<0)return'手数料を正しく入れてください';if(!d.date)return'日付を入れてください';
+    if(d.date<=acc(d.from).base&&d.date<=acc(d.to).base)return'両方の口座の基準日以前の日付です（すでに残高に含まれています）';
+    const g=gid||uid(),m=d.memo.trim();S.tx=S.tx.filter(x=>x.grp!==g);
+    S.tx.push({id:uid(),grp:g,acc:d.from,date:d.date,amt:-(v+fee),fee,memo:m},{id:uid(),grp:g,acc:d.to,date:d.date,amt:v,memo:m})})}
 
 function fCard(c){c=c||{};delFn=c.id?()=>{S.cards=S.cards.filter(x=>x.id!==c.id);S.tx=S.tx.filter(x=>x.card!==c.id)}:null;
   open(`<h3>${c.id?'カードを編集':'カードを追加'}</h3><label for="f1">カード名</label><input id="f1" name="name" value="${esc(c.name||'')}" placeholder="例：楽天カード">
@@ -300,7 +321,7 @@ $('#app').addEventListener('click',e=>{const b=e.target.closest('[data-a],[data-
   if(D.chart){chartSel=D.chart;render();return}if(D.hist){histAcc=D.hist;render();return}if(D.hz){S.horizon=+D.hz;save();return}
   if(D.edit){const L={acc:[S.accounts,fAcc],tx:[S.tx,x=>fTx(x)],rec:[S.rec,fRec],card:[S.cards,fCard]}[D.edit];const o=L[0].find(x=>x.id===D.id);if(o)L[1](o);return}
   if(D.ev){if(D.ev==='rec'){const r=S.rec.find(x=>x.id===D.id);if(r)fOcc(r,D.ym)}else{const t=S.tx.find(x=>x.id===D.id);if(t)fTx(t)}return}
-  ({addAcc:()=>fAcc(),addIn:()=>fTx(null,'in'),addOut:()=>fTx(null,'out'),addBill:()=>fBill(),addRec:()=>fRec(),addCard:()=>fCard(),sample,
+  ({addAcc:()=>fAcc(),addIn:()=>fTx(null,'in'),addOut:()=>fTx(null,'out'),addBill:()=>fBill(),addXfer:()=>fXfer(),addRec:()=>fRec(),addCard:()=>fCard(),sample,
     goBackup:()=>{tab='set';render();$('#bk').scrollIntoView()},exportFile,exportCopy,import:importDlg,
     wipe:()=>ask('すべてのデータを削除しますか？（元に戻せません）',()=>{S=blank();tab='home'})}[D.a]||(()=>{}))()});
 
