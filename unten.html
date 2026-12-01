@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="出発帰社記録">
+<title>出発・帰社記録（酒気帯び確認）</title>
+<style>
+:root{--main:#1f5f8b;--dep:#2e7d5b;--ret:#b5571c;--bg:#f4f6f8;--line:#d6dbe0;--txt:#222;--sub:#666;--danger:#c62828}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;background:var(--bg);color:var(--txt);font-size:16px;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+header{background:var(--main);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+header h1{font-size:17px;margin:0}
+header .who{font-size:13px;opacity:.9;margin-top:2px}
+main{padding:14px}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.clock{text-align:center;font-size:15px;color:var(--sub)}
+.clock b{display:block;font-size:40px;color:var(--txt);letter-spacing:1px}
+.bigbtns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.big{border:0;border-radius:14px;color:#fff;font-size:20px;font-weight:700;padding:26px 6px;line-height:1.3}
+.big small{display:block;font-size:13px;font-weight:400;opacity:.9}
+.big.dep{background:var(--dep)}.big.ret{background:var(--ret)}
+h2{font-size:15px;margin:0 0 10px;color:var(--main)}
+label.f{display:block;font-size:13px;color:var(--sub);margin:12px 0 4px}
+input[type=text],input[type=date],input[type=time],input[type=month],select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--txt);font-family:inherit}
+textarea{min-height:56px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;padding:11px 4px;font-size:16px;color:var(--txt);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--main);color:#fff;font-weight:700}
+.seg.alc button.on.yes{background:var(--danger)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{display:block;width:100%;border:0;border-radius:10px;padding:14px;font-size:16px;font-weight:700;background:var(--main);color:#fff;margin-top:14px}
+.btn.sub{background:#e8edf2;color:var(--main)}
+.btn.danger{background:#fbe9e9;color:var(--danger)}
+.list{list-style:none;margin:0;padding:0}
+.list li{border-bottom:1px solid var(--line);padding:10px 0;display:flex;gap:10px;align-items:center}
+.list li:last-child{border-bottom:0}
+.tag{font-size:12px;color:#fff;border-radius:6px;padding:3px 7px;white-space:nowrap}
+.tag.dep{background:var(--dep)}.tag.ret{background:var(--ret)}
+.list .main{flex:1;font-size:14px}
+.list .main .s{color:var(--sub);font-size:12px}
+.list .x{border:0;background:none;color:var(--danger);font-size:13px;padding:6px}
+.list .e{border:0;background:none;color:var(--main);font-size:13px;padding:6px}
+.empty{color:var(--sub);font-size:14px;text-align:center;padding:10px}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:10px 0 12px;font-size:12px;color:var(--sub)}
+nav button.on{color:var(--main);font-weight:700}
+nav button span{display:block;font-size:20px}
+.page{display:none}.page.on{display:block}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:10}
+.modal.on{display:flex}
+.sheet{background:var(--bg);width:100%;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
+.sheet h2{font-size:18px}
+.warn{background:#fdecea;color:var(--danger);border-radius:8px;padding:10px;font-size:14px;margin-top:10px;display:none}
+.note{font-size:12px;color:var(--sub);line-height:1.6}
+pre.share{white-space:pre-wrap;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:14px;font-family:inherit}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;display:none;z-index:20}
+</style>
+</head>
+<body>
+<header>
+  <h1>出発・帰社記録（酒気帯び確認）</h1>
+  <div class="who" id="who">設定から氏名を登録してください</div>
+</header>
+
+<main>
+<!-- 記録 -->
+<section class="page on" id="p-rec">
+  <div class="card clock"><span id="today"></span><b id="now">--:--</b></div>
+  <div class="bigbtns">
+    <button class="big dep" onclick="openForm('前')">出発<small>運転前</small></button>
+    <button class="big ret" onclick="openForm('後')">帰社<small>運転後</small></button>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h2>今日の記録</h2>
+    <ul class="list" id="todayList"></ul>
+  </div>
+  <div class="warn" id="storageWarn" style="display:none"></div>
+</section>
+
+<!-- 履歴 -->
+<section class="page" id="p-hist">
+  <div class="card">
+    <h2>履歴</h2>
+    <input type="month" id="histMonth" onchange="renderHist()">
+    <ul class="list" id="histList" style="margin-top:10px"></ul>
+  </div>
+</section>
+
+<!-- 月次出力 -->
+<section class="page" id="p-exp">
+  <div class="card">
+    <h2>月次出力（管理者へ送る）</h2>
+    <label class="f">対象月</label>
+    <input type="month" id="expMonth" onchange="renderExpInfo()">
+    <p class="note" id="expInfo"></p>
+    <button class="btn" onclick="exportMonth()">ファイルを作って送る</button>
+    <p class="note">共有メニューが開いたら「LINE WORKS」を選び、管理者とのトークに送ってください。共有メニューが出ない場合はファイルとして保存されます。</p>
+  </div>
+</section>
+
+<!-- 設定 -->
+<section class="page" id="p-set">
+  <div class="card">
+    <h2>設定</h2>
+    <label class="f">運転者名（氏名）</label>
+    <input type="text" id="sName" placeholder="例）山田 太郎">
+    <label class="f">車両番号</label>
+    <input type="text" id="sCar" placeholder="例）品川 500 あ 12-34">
+    <label class="f">確認者の候補（カンマ区切り）</label>
+    <input type="text" id="sCheckers" placeholder="例）佐藤, 鈴木">
+    <button class="btn" onclick="saveSettings()">保存</button>
+  </div>
+  <div class="card">
+    <h2>バックアップ</h2>
+    <p class="note">機種変更やデータ消失に備えて、全記録をファイルに書き出せます。復元すると、ファイル内の記録が追加されます（同じ記録は重複しません）。</p>
+    <button class="btn sub" onclick="exportAll()">全記録を書き出す</button>
+    <button class="btn sub" onclick="document.getElementById('restoreFile').click()">ファイルから復元</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" style="display:none" onchange="restore(this)">
+  </div>
+</section>
+</main>
+
+<nav>
+  <button class="on" data-p="p-rec" onclick="go(this)"><span>●</span>記録</button>
+  <button data-p="p-hist" onclick="go(this)"><span>≡</span>履歴</button>
+  <button data-p="p-exp" onclick="go(this)"><span>↑</span>月次出力</button>
+  <button data-p="p-set" onclick="go(this)"><span>⚙</span>設定</button>
+</nav>
+
+<!-- 入力シート -->
+<div class="modal" id="formModal">
+  <div class="sheet">
+    <h2 id="fTitle">出発（運転前）</h2>
+    <div class="row2">
+      <div><label class="f">日付</label><input type="date" id="fDate"></div>
+      <div><label class="f">確認時間</label><input type="time" id="fTime"></div>
+    </div>
+    <label class="f">確認方法</label>
+    <div class="seg" id="fMethod"><button>対面</button><button>電話</button><button>その他</button></div>
+    <label class="f">確認者名</label>
+    <select id="fChecker"></select>
+    <input type="text" id="fCheckerFree" placeholder="確認者名を入力" style="display:none;margin-top:6px">
+    <div class="row2">
+      <div><label class="f">検知器使用</label><div class="seg" id="fDetector"><button>有</button><button>無</button></div></div>
+      <div><label class="f">酒気帯び</label><div class="seg alc" id="fAlcohol"><button class="yes">有</button><button>無</button></div></div>
+    </div>
+    <div class="warn" id="alcWarn">酒気帯び「有」です。運転せず、すぐに安全運転管理者へ連絡してください。</div>
+    <div class="warn" id="detWarn" style="background:#fff4e5;color:#8a5300">検知器を使用しない場合は、理由を「その他」に記入してください。</div>
+    <label class="f">指示事項</label>
+    <textarea id="fInst"></textarea>
+    <label class="f">その他</label>
+    <textarea id="fOther"></textarea>
+    <button class="btn" onclick="submitForm()">記録してLINE WORKSへ投稿</button>
+    <button class="btn sub" onclick="closeForm()">キャンセル</button>
+  </div>
+</div>
+
+<!-- 投稿シート -->
+<div class="modal" id="shareModal">
+  <div class="sheet">
+    <h2>記録しました</h2>
+    <p class="note">下の文面をLINE WORKSのグループに投稿してください。</p>
+    <pre class="share" id="shareText"></pre>
+    <button class="btn" onclick="shareNow()">LINE WORKSへ投稿（共有）</button>
+    <button class="btn sub" onclick="copyNow()">文面をコピー</button>
+    <button class="btn sub" onclick="closeModal('shareModal')">閉じる</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const KEY_REC='shukki_records_v1', KEY_SET='shukki_settings_v1', APP='shukki-kiroku';
+let storageOK=true, memStore={};
+function sGet(k){try{return localStorage.getItem(k)}catch(e){storageOK=false;return memStore[k]??null}}
+function sSet(k,v){try{localStorage.setItem(k,v)}catch(e){storageOK=false;memStore[k]=v}}
+function load(k,def){try{const v=sGet(k);return v?JSON.parse(v):def}catch(e){return def}}
+let records=load(KEY_REC,[]), settings=load(KEY_SET,{name:'',car:'',checkers:[],last:{}});
+function saveRecs(){sSet(KEY_REC,JSON.stringify(records))}
+function pad(n){return String(n).padStart(2,'0')}
+function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function hm(d){return pad(d.getHours())+':'+pad(d.getMinutes())}
+function ym(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)}
+const W=['日','月','火','水','木','金','土'];
+function jDate(s){const d=new Date(s+'T00:00');return (d.getMonth()+1)+'/'+d.getDate()+'（'+W[d.getDay()]+'）'}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2200)}
+function kubunLabel(k){return k==='前'?'出発（運転前）':'帰社（運転後）'}
+
+function tick(){const d=new Date();document.getElementById('now').textContent=hm(d);
+  document.getElementById('today').textContent=d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日（'+W[d.getDay()]+'）'}
+setInterval(tick,10000);
+
+function go(b){document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===b.dataset.p));
+  if(b.dataset.p==='p-hist')renderHist(); if(b.dataset.p==='p-exp')renderExpInfo(); if(b.dataset.p==='p-set')fillSettings()}
+
+/* セグメント */
+function segInit(id){const el=document.getElementById(id);el.querySelectorAll('button').forEach(b=>b.onclick=()=>{segSet(id,b.textContent);onSegChange()})}
+function segSet(id,val){document.getElementById(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.textContent===val))}
+function segGet(id){const b=document.getElementById(id).querySelector('button.on');return b?b.textContent:''}
+['fMethod','fDetector','fAlcohol'].forEach(segInit);
+function onSegChange(){document.getElementById('alcWarn').style.display=segGet('fAlcohol')==='有'?'block':'none';
+  document.getElementById('detWarn').style.display=segGet('fDetector')==='無'?'block':'none'}
+
+/* 入力 */
+let curKubun='前', editId=null;
+function fillCheckers(sel){const s=document.getElementById('fChecker');
+  const list=[...settings.checkers];if(sel&&!list.includes(sel))list.push(sel);
+  s.innerHTML=list.map(c=>`<option ${c===sel?'selected':''}>${esc(c)}</option>`).join('')+'<option value="__free">（その他の人を入力）</option>';
+  s.onchange=()=>{document.getElementById('fCheckerFree').style.display=s.value==='__free'?'block':'none'};
+  s.onchange()}
+function openForm(k,rec){
+  if(!settings.name){toast('先に設定で氏名を登録してください');go(document.querySelector('nav button[data-p=p-set]'));return}
+  curKubun=rec?rec.kubun:k; editId=rec?rec.id:null;
+  const L=settings.last||{}, now=new Date();
+  document.getElementById('fTitle').textContent=(rec?'修正：':'')+kubunLabel(curKubun);
+  document.getElementById('fDate').value=rec?rec.date:ymd(now);
+  document.getElementById('fTime').value=rec?rec.time:hm(now);
+  segSet('fMethod',rec?rec.method:(L.method||'対面'));
+  segSet('fDetector',rec?rec.detector:'有');
+  segSet('fAlcohol',rec?rec.alcohol:'無');
+  fillCheckers(rec?rec.checker:(L.checker||settings.checkers[0]||''));
+  document.getElementById('fCheckerFree').value='';
+  document.getElementById('fInst').value=rec?rec.instruction:'';
+  document.getElementById('fOther').value=rec?rec.other:'';
+  onSegChange();
+  document.getElementById('formModal').classList.add('on')}
+function closeForm(){closeModal('formModal')}
+function closeModal(id){document.getElementById(id).classList.remove('on')}
+function submitForm(){
+  const sel=document.getElementById('fChecker').value;
+  const checker=sel==='__free'?document.getElementById('fCheckerFree').value.trim():sel;
+  const date=document.getElementById('fDate').value, time=document.getElementById('fTime').value;
+  if(!date||!time){toast('日付と時間を入力してください');return}
+  if(!checker){toast('確認者名を入力してください');return}
+  const detector=segGet('fDetector'), other=document.getElementById('fOther').value.trim();
+  if(detector==='無'&&!other){toast('検知器を使わない理由を「その他」に入力してください');return}
+  const r={id:editId||(Date.now().toString(36)+Math.random().toString(36).slice(2,7)),
+    date,time,kubun:curKubun,name:settings.name,car:settings.car,checker,
+    method:segGet('fMethod'),detector,alcohol:segGet('fAlcohol'),
+    instruction:document.getElementById('fInst').value.trim(),other,
+    updatedAt:new Date().toISOString()};
+  if(editId){const i=records.findIndex(x=>x.id===editId);if(i>=0){r.createdAt=records[i].createdAt;records[i]=r}}
+  else{r.createdAt=r.updatedAt;records.push(r)}
+  saveRecs();
+  settings.last={method:r.method,checker:r.checker};sSet(KEY_SET,JSON.stringify(settings));
+  closeForm();renderToday();renderHist();
+  document.getElementById('shareText').textContent=shareText(r,!!editId);
+  document.getElementById('shareModal').classList.add('on')}
+function shareText(r,edited){
+  const d=new Date(r.date+'T00:00');
+  return `【${edited?'修正 ':''}${kubunLabel(r.kubun)}】\n運転者：${r.name}${r.car?'（'+r.car+'）':''}\n日時：${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} ${r.time}\n検知器使用：${r.detector}／酒気帯び：${r.alcohol}\n確認：${r.method}（確認者 ${r.checker}）`
+   +(r.instruction?`\n指示事項：${r.instruction}`:'')+(r.other?`\nその他：${r.other}`:'')}
+async function shareNow(){const t=document.getElementById('shareText').textContent;
+  if(navigator.share){try{await navigator.share({text:t});return}catch(e){if(e.name==='AbortError')return}}
+  copyNow()}
+async function copyNow(){const t=document.getElementById('shareText').textContent;
+  try{await navigator.clipboard.writeText(t);toast('コピーしました。LINE WORKSに貼り付けてください')}
+  catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('コピーしました')}}
+
+/* 一覧 */
+function sorted(list){return [...list].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
+function li(r,withDate){return `<li><span class="tag ${r.kubun==='前'?'dep':'ret'}">${r.kubun==='前'?'出発':'帰社'}</span>
+  <div class="main">${withDate?jDate(r.date)+' ':''}<b>${esc(r.time)}</b>　酒気帯び：${esc(r.alcohol)}
+  <div class="s">${esc(r.method)}・確認者 ${esc(r.checker)}・検知器 ${esc(r.detector)}${r.instruction?'・指示あり':''}</div></div>
+  <button class="e" onclick="editRec('${r.id}')">修正</button><button class="x" onclick="delRec('${r.id}')">削除</button></li>`}
+function renderToday(){const t=ymd(new Date()), l=sorted(records.filter(r=>r.date===t));
+  document.getElementById('todayList').innerHTML=l.length?l.map(r=>li(r,false)).join(''):'<li class="empty">まだ記録がありません</li>'}
+function renderHist(){const m=document.getElementById('histMonth').value, l=sorted(records.filter(r=>r.date.startsWith(m)));
+  document.getElementById('histList').innerHTML=l.length?l.map(r=>li(r,true)).join(''):'<li class="empty">この月の記録はありません</li>'}
+function editRec(id){const r=records.find(x=>x.id===id);if(r)openForm(r.kubun,r)}
+function delRec(id){const r=records.find(x=>x.id===id);if(!r)return;
+  if(!confirm(jDate(r.date)+' '+r.time+' '+kubunLabel(r.kubun)+' を削除しますか？'))return;
+  records=records.filter(x=>x.id!==id);saveRecs();renderToday();renderHist();toast('削除しました')}
+
+/* 出力 */
+function renderExpInfo(){const m=document.getElementById('expMonth').value,l=records.filter(r=>r.date.startsWith(m));
+  const days=new Set(l.map(r=>r.date)).size;
+  document.getElementById('expInfo').textContent=m?`${m.replace('-','年')}月：${l.length}件（${days}日分）`:''}
+async function sendFile(obj,fname){
+  const blob=new Blob([JSON.stringify(obj,null,1)],{type:'application/json'});
+  const file=new File([blob],fname,{type:'application/json'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:fname});return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();toast('ファイルを保存しました')}
+function exportMonth(){const m=document.getElementById('expMonth').value;if(!m){toast('対象月を選んでください');return}
+  const l=sorted(records.filter(r=>r.date.startsWith(m)));
+  if(!l.length){toast('この月の記録はありません');return}
+  sendFile({app:APP,version:1,type:'month',month:m,name:settings.name,car:settings.car,exportedAt:new Date().toISOString(),records:l},
+    `出発帰社記録_${m}_${settings.name.replace(/\s/g,'')}.json`)}
+function exportAll(){if(!records.length){toast('記録がありません');return}
+  sendFile({app:APP,version:1,type:'backup',name:settings.name,car:settings.car,exportedAt:new Date().toISOString(),records:sorted(records)},
+    `出発帰社記録_バックアップ_${settings.name.replace(/\s/g,'')}_${ymd(new Date())}.json`)}
+function restore(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();
+  rd.onload=()=>{try{const o=JSON.parse(rd.result);if(o.app!==APP||!Array.isArray(o.records))throw 0;
+    const ids=new Set(records.map(r=>r.id));let n=0;o.records.forEach(r=>{if(!ids.has(r.id)){records.push(r);n++}});
+    saveRecs();renderToday();toast(n+'件を復元しました')}catch(e){toast('このアプリのファイルではありません')}inp.value=''};
+  rd.readAsText(f)}
+
+/* 設定 */
+function fillSettings(){document.getElementById('sName').value=settings.name;document.getElementById('sCar').value=settings.car;
+  document.getElementById('sCheckers').value=settings.checkers.join(', ')}
+function saveSettings(){settings.name=document.getElementById('sName').value.trim();settings.car=document.getElementById('sCar').value.trim();
+  settings.checkers=document.getElementById('sCheckers').value.split(/[,、，]/).map(s=>s.trim()).filter(Boolean);
+  sSet(KEY_SET,JSON.stringify(settings));renderWho();toast('保存しました')}
+function renderWho(){document.getElementById('who').textContent=settings.name?(settings.name+(settings.car?'　車両 '+settings.car:'')):'設定から氏名を登録してください'}
+
+/* 初期化 */
+(function(){const now=new Date();document.getElementById('histMonth').value=ym(now);
+  const prev=new Date(now.getFullYear(),now.getMonth()-(now.getDate()<=10?1:0),1);document.getElementById('expMonth').value=ym(prev);
+  tick();renderWho();renderToday();sGet('x');
+  if(!storageOK){const w=document.getElementById('storageWarn');w.style.display='block';
+    w.textContent='この開き方では記録を端末に保存できません。閉じると記録が消えます。Safariで開いて「ホーム画面に追加」から使ってください。'}})();
+</script>
+</body>
+</html>
